@@ -476,7 +476,7 @@ app.post("/api/youtube/connect", auth, admin, async (req, res) => {
   );
   const url = authClient.generateAuthUrl({
     access_type: "offline",
-    prompt: "consent",
+    prompt: "select_account consent",
     scope: YOUTUBE_SCOPES,
     include_granted_scopes: true,
     state,
@@ -497,7 +497,11 @@ app.get("/api/youtube/callback", async (req, res) => {
       );
   try {
     const { tokens } = await oauth().getToken(String(req.query.code));
-    await setTokens({ ...(await getTokens()), ...tokens });
+    // A reconnect may select a different channel. Never retain the previous
+    // channel's refresh token alongside the new channel's access token.
+    if (!tokens.refresh_token)
+      return res.status(400).send("Google did not provide offline access. Start Connect YouTube again and approve access for the channel you want.");
+    await setTokens(tokens);
     await db.run("DELETE FROM settings WHERE key=?", ["youtube_oauth_state"]);
     res.redirect("/?youtube=connected");
   } catch (e) {
