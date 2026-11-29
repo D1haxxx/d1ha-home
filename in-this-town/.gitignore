@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.DS_Store
+data/videos.json
+data/studio.sqlite
+data/studio.sqlite-shm
+data/studio.sqlite-wal
+data/uploads/
+
+.env.*
+!.env.example
+data/

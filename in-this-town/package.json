@@ -1,0 +1,40 @@
+{
+  "name": "in-this-town-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "server": "node server.js",
+    "dev:full": "concurrently -k \"node server.js\" \"vite --host 127.0.0.1 --port 5182 --strictPort\"",
+    "init": "node scripts/init-local.js",
+    "init:production": "node scripts/init-production.js",
+    "test": "node --test tests/smoke.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "0.39.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "bcryptjs": "3.0.3",
+    "concurrently": "10.0.7",
+    "dotenv": "18.0.10",
+    "express": "5.3.0",
+    "express-session": "1.19.0",
+    "googleapis": "190.0.0",
+    "jsonwebtoken": "9.0.3",
+    "lucide-react": "0.468.0",
+    "multer": "2.5.0",
+    "openai": "4.104.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "vite": "8.4.0"
+  },
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  }
+}
