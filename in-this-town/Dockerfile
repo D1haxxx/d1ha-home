@@ -10,7 +10,7 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=8000 DATA_DIR=/app/data
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json server.js database.js youtube-analytics.js healthcheck.js ./
+COPY --chown=node:node package.json server.js database.js youtube-analytics.js agent-api.js video-upload.js healthcheck.js ./
 RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
 USER node
 EXPOSE 8000

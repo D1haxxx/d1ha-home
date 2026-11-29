@@ -13,8 +13,8 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
 import multer from "multer";
-import { createReadStream } from "node:fs";
-import { promises as fsPromises } from "node:fs";
+import {registerAgentApi} from "./agent-api.js";
+import {createVideoUploadHandler} from "./video-upload.js";
 import fsSync from "node:fs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -523,7 +523,7 @@ async function authorizedYoutube(){
   }).catch(()=>console.error('Could not save refreshed YouTube authorization.'));});
   return client;
 }
-app.get('/api/youtube/analytics',auth,admin,async(req,res)=>{
+async function analyticsHandler(req,res){
   res.set('Cache-Control','no-store');
   const days=req.query.days===undefined?28:Number(req.query.days);
   try{reportingRange(days);}catch{return res.status(400).json({error:'Choose 7, 28, or 90 days.'});}
@@ -532,7 +532,8 @@ app.get('/api/youtube/analytics',auth,admin,async(req,res)=>{
     const report=await channelAnalytics({youtube:google.youtube({version:'v3',auth:client}),analytics:google.youtubeAnalytics({version:'v2',auth:client}),days});
     res.json(report);
   }catch(error){const result=youtubeError(error);res.status(result.status).json(result);}
-});
+}
+app.get('/api/youtube/analytics',auth,admin,analyticsHandler);
 app.post('/api/youtube/disconnect',auth,admin,async(req,res)=>{
   const tokens=await getTokens();let revoked=true;
   try{if(tokens?.refresh_token||tokens?.access_token)await oauth().revokeToken(tokens.refresh_token||tokens.access_token);}catch{revoked=false;}
@@ -547,95 +548,13 @@ app.get("/api/youtube/scheduled", auth, admin, async (req, res) =>
     ),
   ),
 );
-app.post(
-  "/api/youtube/upload",
-  auth,
-  admin,
-  upload.single("video"),
-  async (req, res) => {
-    if (req.body.approved !== "true") {
-      if (req.file) await fsPromises.unlink(req.file.path).catch(() => {});
-      return res.status(403).json({
-        error:
-          "Confirm the upload and scheduled time before sending it to YouTube.",
-      });
-    }
-    const tokens = await getTokens();
-    if (!tokens) {
-      if (req.file) await fsPromises.unlink(req.file.path).catch(() => {});
-      return res
-        .status(401)
-        .json({ error: "Connect your YouTube channel first." });
-    }
-    if (!req.file)
-      return res.status(400).json({ error: "Choose an MP4 video file." });
-    const title = String(req.body.title || "")
-      .trim()
-      .slice(0, 100);
-    if (!title) {
-      await fsPromises.unlink(req.file.path).catch(() => {});
-      return res.status(400).json({ error: "Video title required." });
-    }
-    const scheduledAt = req.body.scheduledAt
-      ? new Date(req.body.scheduledAt)
-      : null;
-    if (
-      !scheduledAt ||
-      !Number.isFinite(scheduledAt.getTime()) ||
-      scheduledAt <= new Date()
-    ) {
-      await fsPromises.unlink(req.file.path).catch(() => {});
-      return res
-        .status(400)
-        .json({ error: "Choose a valid future date and time." });
-    }
-    try {
-      const authClient = await authorizedYoutube();
-      const yt = google.youtube({ version: "v3", auth: authClient });
-      const response = await yt.videos.insert({
-        part: ["snippet", "status"],
-        requestBody: {
-          snippet: {
-            title,
-            description: String(req.body.description || "").slice(0, 5000),
-            tags: String(req.body.tags || "")
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .slice(0, 25),
-            categoryId: "20",
-          },
-          status: {
-            privacyStatus: "private",
-            publishAt: scheduledAt.toISOString(),
-            selfDeclaredMadeForKids: false,
-          },
-        },
-        media: { body: createReadStream(req.file.path) },
-      });
-      await fsPromises.unlink(req.file.path).catch(() => {});
-      const videoId = response.data.id;
-      await db.run(
-        "INSERT INTO scheduled_videos(video_id,title,publish_at,status) VALUES(?,?,?,?)",
-        [videoId, title, scheduledAt.toISOString(), "scheduled"],
-      );
-      res.status(201).json({
-        videoId,
-        title,
-        privacyStatus: "private",
-        publishAt: scheduledAt.toISOString(),
-        url: `https://youtube.com/shorts/${videoId}`,
-      });
-    } catch (e) {
-      await fsPromises.unlink(req.file.path).catch(() => {});
-      console.error('Provider request failed:', e.code || e.name || 'Error');
-      res.status(502).json({
-        error:
-          "YouTube upload failed. Check your channel authorization, Google API setup and quota.",
-      });
-    }
-  },
-);
+const uploadHandler=createVideoUploadHandler({
+  authorize:authorizedYoutube,
+  uploadVideo:async(client,input,stream)=>(await google.youtube({version:'v3',auth:client}).videos.insert({part:['snippet','status'],requestBody:input,media:{body:stream}})).data,
+  saveScheduled:input=>db.run('INSERT INTO scheduled_videos(video_id,title,publish_at,status) VALUES(?,?,?,?)',[input.videoId,input.title,input.publishAt,'scheduled'])
+});
+app.post('/api/youtube/upload',auth,admin,upload.single('video'),uploadHandler);
+await registerAgentApi(app,{db,adminAuth:[auth,admin],upload,uploadHandler,analyticsHandler,connected:async()=>!!(await getTokens())});
 app.use(express.static(path.join(__dirname, "dist")));
 app.use( async (req, res) =>
   res.sendFile(path.join(__dirname, "dist", "index.html")),

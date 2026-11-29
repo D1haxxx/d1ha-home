@@ -11,3 +11,6 @@ data/uploads/
 .env.*
 !.env.example
 data/
+
+.itt-agent.json
+credentials.json

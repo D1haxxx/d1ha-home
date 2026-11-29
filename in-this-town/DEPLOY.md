@@ -100,3 +100,9 @@ Enable both APIs in the same Google Cloud project. Under Google Auth Platform �
 Put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Coolify → In This Town Studio → Environment Variables → Add. For each, turn Build time off and Runtime on. Keep GOOGLE_REDIRECT_URI=https://town.d1ha.com/api/youtube/callback. Save and redeploy; never paste secrets into chat. Analytics reports are administrator-only and are not retained in the database. Settings → Disconnect removes stored tokens and requests Google revocation.
 
 Analytics API documentation: https://developers.google.com/youtube/analytics/reference/reports/query
+
+## Claude Code private-key API
+
+See AGENT_API.md for the complete setup and upload commands. Administrator Settings now includes key creation and revocation. The agent key is shown only once; only its SHA-256 hash is stored in the new agent_keys table. The migration creates that table idempotently on startup. Run Backup Now before deploying this schema addition. Existing accounts, Google tokens and schedules remain in their existing tables.
+
+Claude Code uses scripts/studio-agent.js configure to store the key outside the repository, then uploads via POST /api/agent/upload. Uploads are private by default, require approved=true, and can include a future scheduledAt time for a public release. This key authenticates the agent to the studio; the channel owner must still authorize Google access once. No uploads were sent to YouTube during implementation tests.

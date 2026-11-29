@@ -28,6 +28,16 @@ for(const mode of ['local','production'])test(mode+' account and API flows',asyn
     assert.equal((await request('/api/youtube/analytics?days=500',null,token)).status,400);
     assert.equal((await request('/api/youtube/disconnect',{})).status,401);
     assert.equal((await request('/api/youtube/disconnect',{},token)).body.disconnected,true);
+    const agent=await request('/api/admin/agent-keys',{name:'Claude test key'},token);assert.equal(agent.status,201);assert.ok(agent.body.key.startsWith('itt_live_'));
+    assert.equal((await request('/api/agent/status',null,agent.body.key)).body.youtubeConnected,false);
+    assert.equal((await request('/api/agent/status',null,token)).status,401);
+    assert.equal((await request('/api/admin/users',null,agent.body.key)).status,401);
+    const keyList=await request('/api/admin/agent-keys',null,token);assert.equal(keyList.body[0].key,undefined);assert.equal(keyList.body[0].key_hash,undefined);assert.ok(keyList.body[0].lastUsedAt);
+    assert.equal((await request('/api/agent/upload',{},agent.body.key)).status,403);
+    const form=new FormData();form.set('video',new Blob(['fixture bytes'],{type:'video/mp4'}),'fixture.mp4');form.set('title','Fixture');form.set('approved','true');
+    const uploadResponse=await fetch('http://127.0.0.1:'+port+'/api/agent/upload',{method:'POST',headers:{Authorization:'Bearer '+agent.body.key},body:form});assert.equal(uploadResponse.status,401);
+    await request('/api/admin/agent-keys/'+agent.body.id+'/revoke',{},token);assert.equal((await request('/api/agent/status',null,agent.body.key)).status,401);
+
     assert.equal((await request('/api/claude/idea',{prompt:'test'})).status,401);
     assert.equal((await request('/api/chatgpt/idea',{prompt:'test'})).status,401);
     assert.equal((await request('/api/videos',{title:'Test video'},token)).status,201);
@@ -36,6 +46,7 @@ for(const mode of ['local','production'])test(mode+' account and API flows',asyn
     const memberLogin=await request('/api/auth/login',{username:'test_member',password:member.body.temporaryPassword});
     assert.equal((await request('/api/youtube/analytics',null,memberLogin.body.token)).status,403);
     assert.equal((await request('/api/youtube/disconnect',{},memberLogin.body.token)).status,403);
+    assert.equal((await request('/api/admin/agent-keys',{name:'Forbidden'},memberLogin.body.token)).status,403);
     assert.equal((await request('/api/leaderboard/submissions',{title:'Test submission'},token)).status,201);
     assert.equal((await request('/api/admin/submissions',null,token)).body.length,1);
     assert.equal((await request('/api/leaderboard')).status,200);
