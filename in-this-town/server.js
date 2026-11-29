@@ -2,6 +2,7 @@ import "dotenv/config";
 import express from "express";
 import session from "express-session";
 import { google } from "googleapis";
+import {YOUTUBE_SCOPES, channelAnalytics, reportingRange, youtubeError} from "./youtube-analytics.js";
 import Anthropic from "@anthropic-ai/sdk";
 import OpenAI from "openai";
 import path from "node:path";
@@ -476,10 +477,8 @@ app.post("/api/youtube/connect", auth, admin, async (req, res) => {
   const url = authClient.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
-    scope: [
-      "https://www.googleapis.com/auth/youtube.upload",
-      "https://www.googleapis.com/auth/youtube.readonly",
-    ],
+    scope: YOUTUBE_SCOPES,
+    include_granted_scopes: true,
     state,
   });
   res.json({ url });
@@ -514,6 +513,32 @@ app.get("/api/youtube/status", async (req, res) =>
     ),
   }),
 );
+async function authorizedYoutube(){
+  const tokens=await getTokens();
+  if(!tokens)throw Object.assign(new Error('Connect your YouTube channel in Settings first.'),{status:401,safe:true});
+  const client=oauth();client.setCredentials(tokens);
+  client.on('tokens',refreshed=>{getTokens().then(saved=>{
+    if(!saved||saved.refresh_token!==tokens.refresh_token)return;
+    return db.run('UPDATE settings SET value=? WHERE key=? AND value=?',[JSON.stringify({...saved,...refreshed}),'youtube_tokens',JSON.stringify(saved)]);
+  }).catch(()=>console.error('Could not save refreshed YouTube authorization.'));});
+  return client;
+}
+app.get('/api/youtube/analytics',auth,admin,async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const days=req.query.days===undefined?28:Number(req.query.days);
+  try{reportingRange(days);}catch{return res.status(400).json({error:'Choose 7, 28, or 90 days.'});}
+  try{
+    const client=await authorizedYoutube();
+    const report=await channelAnalytics({youtube:google.youtube({version:'v3',auth:client}),analytics:google.youtubeAnalytics({version:'v2',auth:client}),days});
+    res.json(report);
+  }catch(error){const result=youtubeError(error);res.status(result.status).json(result);}
+});
+app.post('/api/youtube/disconnect',auth,admin,async(req,res)=>{
+  const tokens=await getTokens();let revoked=true;
+  try{if(tokens?.refresh_token||tokens?.access_token)await oauth().revokeToken(tokens.refresh_token||tokens.access_token);}catch{revoked=false;}
+  await db.run('DELETE FROM settings WHERE key IN (?,?)',['youtube_tokens','youtube_oauth_state']);
+  res.json({disconnected:true,revoked});
+});
 app.get("/api/youtube/scheduled", auth, admin, async (req, res) =>
   res.json(
     await db.all(
@@ -565,8 +590,7 @@ app.post(
         .json({ error: "Choose a valid future date and time." });
     }
     try {
-      const authClient = oauth();
-      authClient.setCredentials(tokens);
+      const authClient = await authorizedYoutube();
       const yt = google.youtube({ version: "v3", auth: authClient });
       const response = await yt.videos.insert({
         part: ["snippet", "status"],

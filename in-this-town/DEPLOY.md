@@ -53,7 +53,7 @@ Google and AI credentials can be left empty for first deployment; account setup 
 
 ## Google / YouTube setup: exact values
 
-Open https://console.cloud.google.com/ and create or select a project. In APIs & Services, enable **YouTube Data API v3**. In Google Auth Platform, configure Branding and Audience. While testing, add the Google account that owns your channel as a test user.
+Open https://console.cloud.google.com/ and create or select a project. In APIs & Services, enable **YouTube Data API v3** and **YouTube Analytics API**. In Google Auth Platform, configure Branding and Audience. While testing, add the Google account that owns your channel as a test user.
 
 Use these values when Google asks for domains and URLs:
 
@@ -90,3 +90,13 @@ Reference: https://coolify.io/docs/applications/builds/dockerfile
 Reference: https://coolify.io/docs/core/networking/domains
 Reference: https://developers.google.com/identity/protocols/oauth2/web-server
 Reference: https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification
+
+## Channel Analytics
+
+The Analytics tab reads channel details and video titles from YouTube Data API v3 and performance reports from YouTube Analytics API. It supports 7, 28 and 90 completed reporting days in Pacific Time. YouTube may delay reporting. The same Web application OAuth Client ID and Client secret connect both APIs; an API key alone cannot authorize the private reports or uploads.
+
+Enable both APIs in the same Google Cloud project. Under Google Auth Platform → Data Access, add youtube.upload, youtube.readonly and yt-analytics.readonly (with the https://www.googleapis.com/auth/ prefix). Add the channel owner account as a test user when the OAuth app is in Testing. After deploying this version, choose Settings → Connect YouTube (or Reconnect YouTube) and grant the requested access. Existing authorizations may need new consent for Analytics.
+
+Put GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Coolify → In This Town Studio → Environment Variables → Add. For each, turn Build time off and Runtime on. Keep GOOGLE_REDIRECT_URI=https://town.d1ha.com/api/youtube/callback. Save and redeploy; never paste secrets into chat. Analytics reports are administrator-only and are not retained in the database. Settings → Disconnect removes stored tokens and requests Google revocation.
+
+Analytics API documentation: https://developers.google.com/youtube/analytics/reference/reports/query
