@@ -14,6 +14,22 @@ test('API uploads are private by default; scheduling needs an explicit future zo
   assert.throws(()=>videoInput({title:'Fixture',privacyStatus:'public'}));
   assert.throws(()=>videoInput({title:'Fixture',scheduledAt:'2020-01-01T12:00:00Z'}));
   assert.throws(()=>videoInput({title:'Fixture',scheduledAt:'2030-01-01T12:00:00'}));
+  assert.throws(()=>videoInput({title:'Fixture',scheduledAt:'2030-01-01T12:00:00Z',autoSchedule:'true'}));
+  assert.throws(()=>videoInput({title:'Fixture',autoSchedule:'sometimes'}));
+});
+
+for(const [code,uncertain] of [[403,false],['ECONNRESET',true]])test(`provider failure ${code} ${uncertain?'retains':'releases'} quota and slot`,async()=>{
+  const file=await fixture(),res=response();let result;
+  const handler=createVideoUploadHandler({authorize:async()=>({}),reserveUpload:async()=>({fail:async value=>{result=value;},complete:()=>{throw Error('Must not complete a rejected upload');}}),uploadVideo:async()=>{throw Object.assign(Error('Fixture provider failure'),{code});}});
+  await handler({body:{title:'Fixture',approved:'true'},file:{path:file}},res);
+  assert.equal(result,uncertain);assert.equal(res.body.uncertain,uncertain);await assert.rejects(access(file));
+});
+
+test('automatic upload uses its reserved time and finalizes quota after YouTube confirms',async()=>{
+  const file=await fixture(),res=response();let completed=false;
+  const handler=createVideoUploadHandler({authorize:async()=>({}),reserveUpload:async(req,input)=>{assert.equal(req.body.autoSchedule,'true');input.status.publishAt='2030-01-01T22:00:00.000Z';return {complete:async id=>{assert.equal(id,'auto_fixture');completed=true;}};},uploadVideo:async(client,input,stream)=>{assert.equal(input.status.publishAt,'2030-01-01T22:00:00.000Z');for await(const chunk of stream){}return {id:'auto_fixture'};},saveScheduled:async()=>{}});
+  await handler({body:{title:'Fixture',approved:'true',autoSchedule:'true'},file:{path:file}},res);
+  assert.equal(res.code,201);assert.equal(res.body.publishAt,'2030-01-01T22:00:00.000Z');assert.ok(completed);await assert.rejects(access(file));
 });
 async function fixture(){const dir=await mkdtemp(path.join(tmpdir(),'itt-upload-'));const file=path.join(dir,'fixture.mp4');await writeFile(file,'test fixture; never sent to YouTube');return file;}
 const response=()=>({code:200,body:null,status(code){this.code=code;return this;},json(body){this.body=body;return this;}});

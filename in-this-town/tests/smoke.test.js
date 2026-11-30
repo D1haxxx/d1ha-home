@@ -29,10 +29,16 @@ for(const mode of ['local','production'])test(mode+' account and API flows',asyn
     assert.equal((await request('/api/youtube/disconnect',{})).status,401);
     assert.equal((await request('/api/youtube/disconnect',{},token)).body.disconnected,true);
     const agent=await request('/api/admin/agent-keys',{name:'Claude test key'},token);assert.equal(agent.status,201);assert.ok(agent.body.key.startsWith('itt_live_'));
+    assert.equal(agent.body.uploadLimit,6);
+    for(const uploadLimit of [0,-1,1.5,'6',2147483648])assert.equal((await request('/api/admin/agent-keys',{name:'Invalid limit',uploadLimit},token)).status,400);
+    const limited=await request('/api/admin/agent-keys',{name:'Two uploads',uploadLimit:2},token);assert.equal(limited.status,201);assert.equal((await request('/api/agent/status',null,limited.body.key)).body.uploadsRemaining,2);
+    assert.equal((await request('/api/youtube/slots')).status,401);
+    const slots=await request('/api/youtube/slots',null,token);assert.equal(slots.status,200);assert.equal(slots.body.days.length,7);assert.equal(slots.body.days[0].slots.length,12);assert.equal(slots.body.dailyTarget,6);
+    assert.equal((await request('/api/agent/slots',null,limited.body.key)).status,200);
     assert.equal((await request('/api/agent/status',null,agent.body.key)).body.youtubeConnected,false);
     assert.equal((await request('/api/agent/status',null,token)).status,401);
     assert.equal((await request('/api/admin/users',null,agent.body.key)).status,401);
-    const keyList=await request('/api/admin/agent-keys',null,token);assert.equal(keyList.body[0].key,undefined);assert.equal(keyList.body[0].key_hash,undefined);assert.ok(keyList.body[0].lastUsedAt);
+    const keyList=await request('/api/admin/agent-keys',null,token);assert.equal(keyList.body[0].key,undefined);assert.equal(keyList.body[0].key_hash,undefined);assert.ok(keyList.body.find(k=>k.id===agent.body.id).lastUsedAt);
     assert.equal((await request('/api/agent/upload',{},agent.body.key)).status,403);
     const form=new FormData();form.set('video',new Blob(['fixture bytes'],{type:'video/mp4'}),'fixture.mp4');form.set('title','Fixture');form.set('approved','true');
     const uploadResponse=await fetch('http://127.0.0.1:'+port+'/api/agent/upload',{method:'POST',headers:{Authorization:'Bearer '+agent.body.key},body:form});assert.equal(uploadResponse.status,401);
@@ -45,6 +51,7 @@ for(const mode of ['local','production'])test(mode+' account and API flows',asyn
     const member=await request('/api/admin/users',{username:'test_member'},token);assert.equal(member.status,201);
     const memberLogin=await request('/api/auth/login',{username:'test_member',password:member.body.temporaryPassword});
     assert.equal((await request('/api/youtube/analytics',null,memberLogin.body.token)).status,403);
+    assert.equal((await request('/api/youtube/slots',null,memberLogin.body.token)).status,403);
     assert.equal((await request('/api/youtube/disconnect',{},memberLogin.body.token)).status,403);
     assert.equal((await request('/api/admin/agent-keys',{name:'Forbidden'},memberLogin.body.token)).status,403);
     assert.equal((await request('/api/leaderboard/submissions',{title:'Test submission'},token)).status,201);

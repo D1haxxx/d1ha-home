@@ -22,10 +22,10 @@ async function configure(){
   console.log('Connected. Private credentials saved outside the project folder.');
 }
 async function run(){
-  if(!command||['help','--help','-h'].includes(command)){console.log(`In This Town — Claude Code upload helper\n\nnode scripts/studio-agent.js configure [--url https://town.d1ha.com]\nnode scripts/studio-agent.js status\nnode scripts/studio-agent.js analytics [--days 28]\nnode scripts/studio-agent.js scheduled\nnode scripts/studio-agent.js upload "C:/path/video.mp4" --title "Video title" --approved [--publish-at "2026-12-01T17:30:00+02:00"] [--description "Description"] [--tags "roblox,shorts"] [--made-for-kids true|false]\n\nUploads stay private unless a future --publish-at time is provided. Use --approved only after the owner approves this video and its details. No API key is printed.`);return;}
+  if(!command||['help','--help','-h'].includes(command)){console.log(`In This Town — Claude Code upload helper\n\nnode scripts/studio-agent.js configure [--url https://town.d1ha.com]\nnode scripts/studio-agent.js status\nnode scripts/studio-agent.js analytics [--days 28]\nnode scripts/studio-agent.js scheduled\nnode scripts/studio-agent.js slots\nnode scripts/studio-agent.js upload "C:/path/video.mp4" --title "Video title" --approved [--auto-schedule | --publish-at "2026-12-01T17:30:00+02:00"] [--description "Description"] [--tags "roblox,shorts"] [--made-for-kids true|false]\n\nUploads stay private unless --auto-schedule or a future --publish-at time is provided. Automatic scheduling starts tomorrow in Cyprus: six core slots every four hours, then two-hour gaps (12 per day). Use --approved only after the owner approves this video and its details. No API key is printed.`);return;}
   if(command==='configure'){await configure();return;}
   const settings=config();
-  if(command==='status'||command==='scheduled'){console.log(JSON.stringify(await request(settings,command),null,2));return;}
+  if(command==='status'||command==='scheduled'||command==='slots'){console.log(JSON.stringify(await request(settings,command),null,2));return;}
   if(command==='analytics'){console.log(JSON.stringify(await request(settings,'analytics?days='+encodeURIComponent(option('--days','28'))),null,2));return;}
   if(command!=='upload')throw Error('Unknown command. Run with --help.');
   if(!args.includes('--approved'))throw Error('Get the owner’s approval for this video and its details, then add --approved.');
@@ -34,6 +34,7 @@ async function run(){
   const title=option('--title');if(!title.trim())throw Error('Provide --title.');
   const form=new FormData();form.set('video',await openAsBlob(path.resolve(file),{type:'video/mp4'}),path.basename(file));form.set('title',title);form.set('approved','true');form.set('description',option('--description'));form.set('tags',option('--tags'));form.set('madeForKids',option('--made-for-kids','false'));
   const publishAt=option('--publish-at');if(publishAt)form.set('scheduledAt',publishAt);
+  if(args.includes('--auto-schedule')){if(publishAt)throw Error('Choose --auto-schedule or --publish-at, not both.');form.set('autoSchedule','true');}
   console.log(JSON.stringify(await request(settings,'upload',form),null,2));
 }
 run().catch(error=>{console.error(error.message);process.exitCode=1;});

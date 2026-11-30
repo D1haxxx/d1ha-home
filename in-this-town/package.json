@@ -11,7 +11,7 @@
     "dev:full": "concurrently -k \"node server.js\" \"vite --host 127.0.0.1 --port 5182 --strictPort\"",
     "init": "node scripts/init-local.js",
     "init:production": "node scripts/init-production.js",
-    "test": "node --test tests/smoke.test.js tests/youtube-analytics.test.js tests/video-upload.test.js"
+    "test": "node --test tests/smoke.test.js tests/youtube-analytics.test.js tests/video-upload.test.js tests/publishing-slots.test.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.39.0",

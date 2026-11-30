@@ -106,3 +106,10 @@ Analytics API documentation: https://developers.google.com/youtube/analytics/ref
 See AGENT_API.md for the complete setup and upload commands. Administrator Settings now includes key creation and revocation. The agent key is shown only once; only its SHA-256 hash is stored in the new agent_keys table. The migration creates that table idempotently on startup. Run Backup Now before deploying this schema addition. Existing accounts, Google tokens and schedules remain in their existing tables.
 
 Claude Code uses scripts/studio-agent.js configure to store the key outside the repository, then uploads via POST /api/agent/upload. Uploads are private by default, require approved=true, and can include a future scheduledAt time for a public release. This key authenticates the agent to the studio; the channel owner must still authorize Google access once. No uploads were sent to YouTube during implementation tests.
+
+
+## Upload limits and publishing slots update
+
+Before deploying this update, run **Backup Now** for the In This Town PostgreSQL database and verify success. Startup adds the idempotent `agent_key_budgets` and `publishing_slots` tables. Existing keys remain unlimited; new keys default to six uploads. No environment or port changes are required: internal port 8000, `node healthcheck.js`, existing persistent volume and private PostgreSQL connection. The runtime image now includes `publishing-slots.js` and `src/schedule.js`.
+
+Schedule shows seven days beginning tomorrow in Cyprus time. The upload screen supports sequential MP4 batches. Test data and provider fixtures never upload real videos. Unconfirmed provider results keep their quota/slot reservation for manual review. Queue history covers this app, not other YouTube clients.

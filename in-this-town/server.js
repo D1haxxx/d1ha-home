@@ -15,6 +15,7 @@ import crypto from "node:crypto";
 import multer from "multer";
 import {registerAgentApi} from "./agent-api.js";
 import {createVideoUploadHandler} from "./video-upload.js";
+import {createUploadAllocation} from "./publishing-slots.js";
 import fsSync from "node:fs";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = process.env.DATA_DIR || path.join(__dirname, "data");
@@ -552,13 +553,16 @@ app.get("/api/youtube/scheduled", auth, admin, async (req, res) =>
     ),
   ),
 );
+const allocation=await createUploadAllocation(db);
+app.get('/api/youtube/slots',auth,admin,async(req,res)=>{res.set('Cache-Control','no-store');res.json(await allocation.preview());});
 const uploadHandler=createVideoUploadHandler({
+  reserveUpload:allocation.reserve,
   authorize:authorizedYoutube,
   uploadVideo:async(client,input,stream)=>(await google.youtube({version:'v3',auth:client}).videos.insert({part:['snippet','status'],requestBody:input,media:{body:stream}})).data,
   saveScheduled:input=>db.run('INSERT INTO scheduled_videos(video_id,title,publish_at,status) VALUES(?,?,?,?)',[input.videoId,input.title,input.publishAt,'scheduled'])
 });
 app.post('/api/youtube/upload',auth,admin,upload.single('video'),uploadHandler);
-await registerAgentApi(app,{db,adminAuth:[auth,admin],upload,uploadHandler,analyticsHandler,connected:async()=>!!(await getTokens())});
+await registerAgentApi(app,{db,adminAuth:[auth,admin],upload,uploadHandler,analyticsHandler,previewSlots:allocation.preview,connected:async()=>!!(await getTokens())});
 app.use(express.static(path.join(__dirname, "dist")));
 app.use( async (req, res) =>
   res.sendFile(path.join(__dirname, "dist", "index.html")),
